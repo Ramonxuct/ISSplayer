@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISS Player · Digital Signage Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  input::placeholder{color:var(--mute);}
+  ::-webkit-scrollbar{width:10px;height:10px;}
+  ::-webkit-scrollbar-thumb{background:#26405d;border-radius:8px;border:2px solid transparent;background-clip:padding-box;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  @keyframes issPulse{0%,100%{opacity:1;}50%{opacity:.3;}}
+  @keyframes issPop{from{opacity:0;transform:scale(.96);}to{opacity:1;transform:scale(1);}}
+
+  /* Hover behaviours (the prototype used a custom style-hover attribute; real CSS here). */
+  .hv-nav:hover{background:rgba(255,255,255,0.05)!important;color:var(--text)!important;}
+  .hv-soft:hover{background:rgba(255,255,255,0.06)!important;}
+  .hv-soft2:hover{background:rgba(255,255,255,0.04)!important;}
+  .hv-soft3:hover{background:rgba(255,255,255,0.03)!important;}
+  .hv-soft4:hover{background:rgba(255,255,255,0.02)!important;}
+  .hv-logout:hover{background:rgba(248,113,113,0.1)!important;}
+  .hv-border-accent:hover{border-color:var(--accent)!important;}
+  .hv-border2:hover{border-color:var(--border2)!important;}
+  .hv-card:hover{transform:translateY(-4px);box-shadow:0 10px 26px rgba(0,0,0,.4);}
+  .hv-tile:hover{border-color:var(--accent)!important;transform:translateY(-3px);}
+  .hv-rowitem:hover{border-color:var(--border2)!important;}
+  .hv-dz:hover{border-color:var(--accent)!important;}
+  .hv-close:hover{color:var(--text)!important;}
+  .hv-folderadd:hover{background:rgba(43,191,179,0.14)!important;}
+  .hv-subfolder:hover{border-color:var(--accent)!important;color:var(--text)!important;}
+  .hv-link:hover{color:var(--accent)!important;}
+  .ic-accent:hover{color:var(--accent)!important;}
+  .ic-red:hover{color:#f87171!important;}
+  .ic-text:hover{color:var(--text)!important;}
+  .tb-btn:hover{background:rgba(255,255,255,0.06)!important;color:var(--text)!important;}
+  .logo-btn:hover{opacity:.85;}
+</style>
+</head>
+<body>
+<!-- Root carries the theme tokens + page layout; render() refills its content. -->
+<div id="app" style="--accent:#2bbfb3;--accent2:#54d6c8;--bg:#0a1525;--bg2:#0d1c30;--surface:#13233a;--surface2:#182c46;--border:#22384f;--border2:#2f4c6e;--text:#eaf1f9;--dim:#9bb0c9;--mute:#62809f;font-family:Roboto,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;color:var(--text);background:radial-gradient(1200px 640px at 82% -12%, rgba(43,191,179,0.10), transparent 60%), radial-gradient(900px 520px at 0% 110%, rgba(0,201,177,0.07), transparent 55%), var(--bg);"></div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   ISS Player — Digital Signage Hub
+   Re-skin of garlic-hub's UI (https://github.com/garlic-signage/garlic-hub),
+   recreated as a runnable, dependency-free single page. Information
+   architecture, module set, and Spanish terminology are aligned with the real
+   garlic-hub source (templates/* + translations/es/*):
+
+     · Main nav  : Reproductor · Listas de reproducción · Biblioteca de medios · Plantillas
+     · User menu : Acceso de usuarios (admin) · Gestionar cuenta · Cerrar sesión
+     · Logo      → Inicio (panel)
+
+   Brand is tweakable in one place: edit CONFIG below (drop the exact ISS hex
+   codes) and the whole UI re-themes.
+
+   Rendering: views are produced as HTML strings, parsed into DOM nodes with
+   createContextualFragment() and swapped in via replaceChildren() — no
+   innerHTML. Every dynamic / user-entered value is escaped with esc().
+   ========================================================================= */
+const CONFIG = {
+  brandName:   'ISS Player',
+  accentColor: '#2bbfb3',   // ISS teal (brand)
+  accentColor2:'#54d6c8',   // ISS teal, lighter — for gradients
+  defaultView: 'grid',      // 'grid' | 'list'
+};
+
+/* ---- static data ---- */
+const MEDIA = [
+  { id:'m1',  name:'banner_bienvenida.png', type:'image', owner:'maría',   dims:'1920×1080', sizeMB:1.2,  durSec:10, hue:205 },
+  { id:'m2',  name:'promo_verano.mp4',      type:'video', owner:'carlos',  dims:'1920×1080', sizeMB:48.6, durSec:30, hue:280 },
+  { id:'m3',  name:'menu_dia.png',          type:'image', owner:'estudio', dims:'1080×1920', sizeMB:2.1,  durSec:12, hue:160 },
+  { id:'m4',  name:'jingle_marca.mp3',      type:'audio', owner:'maría',   dims:'—',         sizeMB:3.4,  durSec:18, hue:330 },
+  { id:'m5',  name:'catalogo_2025.pdf',     type:'doc',   owner:'admin',   dims:'A4',        sizeMB:5.8,  durSec:20, hue:18  },
+  { id:'m6',  name:'noticias_loop.mp4',     type:'video', owner:'carlos',  dims:'1920×1080', sizeMB:62.3, durSec:45, hue:225 },
+  { id:'m7',  name:'logo_animado.gif',      type:'image', owner:'estudio', dims:'800×800',   sizeMB:0.9,  durSec:6,  hue:48  },
+  { id:'m8',  name:'horario_apertura.png',  type:'image', owner:'admin',   dims:'1920×1080', sizeMB:1.0,  durSec:10, hue:190 },
+  { id:'m9',  name:'spot_oferta.mp4',       type:'video', owner:'maría',   dims:'1080×1080', sizeMB:35.2, durSec:25, hue:300 },
+  { id:'m10', name:'fondo_corporativo.jpg', type:'image', owner:'estudio', dims:'2560×1440', sizeMB:4.2,  durSec:10, hue:210 },
+  { id:'m11', name:'aviso_seguridad.png',   type:'image', owner:'admin',   dims:'1920×1080', sizeMB:1.1,  durSec:8,  hue:5   },
+  { id:'m12', name:'tiempo_meteo.mp4',      type:'video', owner:'carlos',  dims:'1920×1080', sizeMB:28.0, durSec:20, hue:198 },
+];
+const FOLDER_DATA = [
+  { id:'campanas',    name:'Campañas',         icon:'bi-folder-fill', count:24, children:[ {id:'verano',name:'Verano 2025',count:9}, {id:'navidad',name:'Navidad',count:6} ] },
+  { id:'menus',       name:'Menús',            icon:'bi-folder-fill', count:12, children:[ {id:'diario',name:'Diario',count:4}, {id:'bebidas',name:'Bebidas',count:8} ] },
+  { id:'corporativo', name:'Corporativo',      icon:'bi-folder-fill', count:31, children:[] },
+  { id:'noticias',    name:'Noticias y Tiempo',icon:'bi-folder-fill', count:7,  children:[] },
+  { id:'plantillas',  name:'Plantillas',       icon:'bi-folder-fill', count:15, children:[] },
+];
+// garlic-hub player models (translations/es/player.ini [model_selects])
+const MODELS = {0:'desconocido',1:'IAdea 1x0',2:'IAdea 3x0',3:'IAdea 3x50',4:'Compatible Iadea',5:'IAdea Android',6:'garlic-player',7:'iDSApp',8:'QBic',9:'Screenlite'};
+const PLAYERS = [
+  { id:'p1', name:'Recepción · Vestíbulo',  model:6, uuid:'GP-4F2A-1180', playlist:'Bienvenida 2025',  status:'active',   last:'hace 12 s' },
+  { id:'p2', name:'Cafetería · Pantalla A', model:2, uuid:'IA-7C90-3320', playlist:'Menú del día',     status:'active',   last:'hace 8 s' },
+  { id:'p3', name:'Sala de espera',         model:9, uuid:'SL-22B1-0098', playlist:'Noticias + Tiempo',status:'active',   last:'hace 5 s' },
+  { id:'p4', name:'Escaparate exterior',    model:6, uuid:'GP-9D31-7741', playlist:'Promos Verano',    status:'inactive', last:'hace 2 h' },
+  { id:'p5', name:'Pasillo · Planta 2',     model:3, uuid:'IA-1E55-3520', playlist:'Avisos internos',  status:'pending',  last:'sincronizando…' },
+  { id:'p6', name:'Comedor · Pantalla B',   model:8, uuid:'QB-6A12-0420', playlist:'Menú del día',     status:'active',   last:'hace 21 s' },
+  { id:'p7', name:'Almacén · Entrada',      model:7, uuid:'DS-3F77-1190', playlist:'—',                status:'pending',  last:'hace 3 min' },
+  { id:'p8', name:'Recepción · Tótem',      model:5, uuid:'IA-8B40-3010', playlist:'Bienvenida 2025',  status:'active',   last:'hace 17 s' },
+];
+const TEMPLATES = [
+  { id:'t1', name:'Menú diario',            type:'Canvas', desc:'Menú con cabecera y precios',           owner:'estudio', created:'04 mar 2025', mod:'12 jun 2025' },
+  { id:'t2', name:'Bienvenida corporativa', type:'Canvas', desc:'Pantalla de bienvenida con logo',       owner:'maría',   created:'18 feb 2025', mod:'02 jun 2025' },
+  { id:'t3', name:'Promoción 16:9',         type:'Canvas', desc:'Banner promocional a pantalla completa',owner:'carlos',  created:'27 ene 2025', mod:'30 may 2025' },
+  { id:'t4', name:'Aviso vertical',         type:'Canvas', desc:'Cartel vertical para tótem 1080×1920',  owner:'admin',   created:'09 dic 2024', mod:'15 may 2025' },
+  { id:'t5', name:'Horario apertura',       type:'Canvas', desc:'Tabla de horarios semanal',             owner:'estudio', created:'21 nov 2024', mod:'21 nov 2024' },
+];
+const SEED_USERS = [
+  { id:1, name:'admin',          email:'admin@issplayer.io',     role:'Admin',     status:'Activo',    created:'12 ene 2024' },
+  { id:2, name:'maria.lopez',    email:'maria@issplayer.io',     role:'Editor',    status:'Activo',    created:'03 mar 2024' },
+  { id:3, name:'carlos.ruiz',    email:'carlos@issplayer.io',    role:'Editor',    status:'Activo',    created:'21 may 2024' },
+  { id:4, name:'estudio.diseno', email:'estudio@issplayer.io',   role:'Diseñador', status:'Activo',    created:'08 jul 2024' },
+  { id:5, name:'recepcion',      email:'recepcion@issplayer.io', role:'Visor',     status:'Inactivo',  created:'14 sep 2024' },
+  { id:6, name:'jordi.pons',     email:'jordi@issplayer.io',     role:'Editor',    status:'Pendiente', created:'02 feb 2025' },
+];
+const LANGS = [ {name:'Español',code:'ES'},{name:'English',code:'EN'},{name:'Français',code:'FR'},{name:'Deutsch',code:'DE'},{name:'Русский',code:'RU'},{name:'Ελληνικά',code:'EL'} ];
+// upload sources — garlic-hub mediapool (translations/es/mediapool.ini)
+const UPLOAD_TABS = [
+  {id:'drag',  label:'Local',                   icon:'bi-cloud-arrow-up'},
+  {id:'link',  label:'Externo',                 icon:'bi-link-45deg'},
+  {id:'cam',   label:'Cámaras',                 icon:'bi-camera-video'},
+  {id:'screen',label:'Transmisión de pantalla', icon:'bi-display'},
+  {id:'stock', label:'Bibliotecas de stock',    icon:'bi-images'},
+];
+const NAV = [
+  {id:'players',  label:'Reproductor',           icon:'bi-tv-fill'},
+  {id:'playlists',label:'Listas de reproducción',icon:'bi-collection-play-fill'},
+  {id:'media',    label:'Biblioteca de medios',  icon:'bi-images'},
+  {id:'templates',label:'Plantillas',            icon:'bi-easel-fill'},
+];
+
+/* ---- app state ---- */
+let state = {
+  screen:'home', langOpen:false, userMenuOpen:false, lang:'ES',
+  folder:'verano', expanded:{ campanas:true, menus:false },
+  view:null, uploaderOpen:false, uploadTab:'drag',
+  playlist:['m3','m2','m12','m4'], shuffle:true,
+  playerQuery:'', playerActivity:'all',
+  templatesView:'overview', tplQuery:'', tplName:'',
+  canvasObjects:[], selectedObj:null, canvasZoom:100, canvasW:1920, canvasH:1080, nextObjId:1, tplSaved:false,
+  userQuery:'', roleFilter:'all', userDialogOpen:false,
+  editId:null, editName:'', editEmail:'', editRole:'Editor', editStatus:'Activo',
+  users: SEED_USERS.map(u => ({...u})),
+  nextUserId: SEED_USERS.length + 1,
+};
+
+/* ---- helpers ---- */
+function typeIcon(t){ return t==='video'?'bi-play-btn-fill':t==='audio'?'bi-music-note-beamed':t==='doc'?'bi-file-earmark-text':'bi-image'; }
+function typeLabel(t){ return t==='video'?'Vídeo':t==='audio'?'Audio':t==='doc'?'Doc':'Imagen'; }
+function bg(hue){ return `linear-gradient(135deg, hsl(${hue} 52% 30%), hsl(${(hue+34)%360} 58% 17%))`; }
+function fmtDur(s){ const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), x=s%60; const p=n=>String(n).padStart(2,'0'); return `${p(h)}:${p(m)}:${p(x)}`; }
+function durLabel(s){ return s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} min` : `${s} s`; }
+function sizeLabel(mb){ return mb>=1000 ? (mb/1024).toFixed(1).replace('.',',')+' GB' : mb.toFixed(1).replace('.',',')+' MB'; }
+function initials(n){ return n.replace(/[._]/g,' ').split(' ').filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join(''); }
+function media(id){ return MEDIA.find(m=>m.id===id) || {}; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// ISS brand mark — a 6×6 teal dot grid (matches the iScreenServices logo).
+function dotGridSVG(size, fill){
+  const pts = [10,26,42,58,74,90];
+  const dots = pts.map(y => pts.map(x => `<circle cx="${x}" cy="${y}" r="5.2"/>`).join('')).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="${fill||'var(--accent)'}" style="flex-shrink:0;">${dots}</svg>`;
+}
+
+/* ---- shared style snippets ---- */
+const S = {
+  primaryBtn: "border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(43,191,179,.35);",
+  ghostBtn: "border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-family:inherit;cursor:pointer;font-weight:600;",
+  badge: "font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;display:inline-block;",
+  card: "background:var(--surface);border:1px solid var(--border);border-radius:14px;",
+};
+
+/* =========================================================================
+   HEADER
+   ========================================================================= */
+function headerHTML(){
+  const navBase = "display:flex;align-items:center;gap:7px;height:38px;padding:0 11px;border-radius:9px;border:none;background:none;color:var(--dim);font-size:12.5px;font-weight:500;font-family:inherit;cursor:pointer;transition:all .15s;white-space:nowrap;";
+  const navAct  = "display:flex;align-items:center;gap:7px;height:38px;padding:0 11px;border-radius:9px;border:none;background:rgba(43,191,179,0.16);color:var(--text);font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;";
+  const nav = NAV.map(n => {
+    const active = state.screen===n.id;
+    return `<button class="${active?'':'hv-nav'}" data-action="nav" data-screen="${n.id}" style="${active?navAct:navBase}"><i class="bi ${n.icon}" style="font-size:14px;"></i><span>${n.label}</span></button>`;
+  }).join('');
+
+  const langMenu = !state.langOpen ? '' : `
+    <ul data-keepmenu style="position:absolute;right:0;top:42px;list-style:none;margin:0;padding:6px;min-width:150px;background:var(--surface2);border:1px solid var(--border2);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.5);z-index:60;animation:issPop .14s ease;">
+      ${LANGS.map(l => `<li class="hv-soft" data-action="pickLang" data-code="${l.code}" style="padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px;display:flex;justify-content:space-between;align-items:center;"><span>${l.name}</span><span style="color:var(--mute);font-size:11px;">${l.code}</span></li>`).join('')}
+    </ul>`;
+
+  const userMenu = !state.userMenuOpen ? '' : `
+    <ul data-keepmenu style="position:absolute;right:0;top:46px;list-style:none;margin:0;padding:6px;min-width:210px;background:var(--surface2);border:1px solid var(--border2);border-radius:10px;box-shadow:0 16px 40px rgba(0,0,0,.5);z-index:60;animation:issPop .14s ease;">
+      <li style="padding:9px 11px;font-size:11px;color:var(--mute);border-bottom:1px solid var(--border);margin-bottom:4px;">Conectado como <strong style="color:var(--text);">admin</strong></li>
+      <li class="hv-soft" data-action="gotoUsers" style="padding:9px 11px;border-radius:7px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:9px;"><i class="bi bi-shield-lock"></i>Acceso de usuarios</li>
+      <li class="hv-soft" data-action="closeMenus" style="padding:9px 11px;border-radius:7px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:9px;"><i class="bi bi-person-gear"></i>Gestionar cuenta</li>
+      <li class="hv-logout" data-action="closeMenus" style="padding:9px 11px;border-radius:7px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:9px;color:#f87171;"><i class="bi bi-box-arrow-right"></i>Cerrar sesión</li>
+    </ul>`;
+
+  return `
+  <header style="display:flex;align-items:center;gap:16px;padding:0 20px;height:60px;background:rgba(10,21,37,0.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;">
+    <button class="logo-btn" data-action="nav" data-screen="home" title="Inicio" style="display:flex;align-items:center;gap:12px;border:none;background:none;cursor:pointer;padding:0;font-family:inherit;color:var(--text);">
+      ${dotGridSVG(30)}
+      <span style="width:1px;height:30px;background:var(--border2);flex-shrink:0;"></span>
+      <span style="display:flex;flex-direction:column;line-height:1.1;text-align:left;">
+        <span style="font-weight:900;font-size:16px;letter-spacing:.3px;">${esc(CONFIG.brandName)}</span>
+        <span style="font-size:8.5px;letter-spacing:2.4px;color:var(--mute);text-transform:uppercase;">Digital Signage Hub</span>
+      </span>
+    </button>
+
+    <nav style="display:flex;gap:2px;align-items:center;height:100%;margin-left:10px;">${nav}</nav>
+
+    <div style="margin-left:auto;display:flex;align-items:center;gap:10px;">
+      <div style="position:relative;" data-keepmenu>
+        <button class="hv-border2" data-action="toggleLang" style="display:flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--dim);font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;">
+          <i class="bi bi-translate" style="font-size:13px;"></i>${state.lang}<i class="bi bi-chevron-down" style="font-size:9px;"></i>
+        </button>
+        ${langMenu}
+      </div>
+      <div style="width:1px;height:24px;background:var(--border);"></div>
+      <div style="position:relative;" data-keepmenu>
+        <button class="hv-nav" data-action="toggleUser" style="display:flex;align-items:center;gap:9px;height:38px;padding:0 8px;border-radius:9px;border:none;background:none;color:var(--text);cursor:pointer;font-family:inherit;">
+          <span style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;">AD</span>
+          <span style="font-size:13px;font-weight:500;">admin</span>
+          <i class="bi bi-chevron-down" style="font-size:9px;color:var(--mute);"></i>
+        </button>
+        ${userMenu}
+      </div>
+    </div>
+  </header>`;
+}
+
+/* =========================================================================
+   INICIO (panel / dashboard)
+   ========================================================================= */
+function homeHTML(){
+  const counts={active:0,pending:0,inactive:0}; PLAYERS.forEach(p=>counts[p.status]++);
+  const kpis = [
+    {label:'Dispositivos activos',value:String(counts.active), sub:`de ${PLAYERS.length} reproductores`,icon:'bi-broadcast',      iconStyle:'font-size:22px;color:#22c55e;opacity:.9;'},
+    {label:'Listas de reproducción',value:'28',  sub:'3 programadas hoy', icon:'bi-collection-play',iconStyle:'font-size:22px;color:var(--accent2);opacity:.9;'},
+    {label:'Archivos',         value:'1.243',sub:'+18 esta semana',  icon:'bi-images',         iconStyle:'font-size:22px;color:var(--accent);opacity:.9;'},
+    {label:'Uso de disco',     value:'68%', sub:'34,2 / 50 GB',      icon:'bi-hdd',            iconStyle:'font-size:22px;color:#f59e0b;opacity:.9;'},
+  ];
+  const stMap = { active:{label:'Activo',c:'#22c55e'}, inactive:{label:'Desconectado',c:'#ef4444'}, pending:{label:'Sincronizando',c:'#f59e0b'} };
+  const server = [
+    {label:'Uso de disco',     value:'34,2 GB / 50 GB'},
+    {label:'Uso de memoria',   value:'3,1 GB / 8 GB'},
+    {label:'Carga del sistema',value:'0,42'},
+    {label:'Dirección IP',     value:'192.168.1.24'},
+  ];
+  const activity = [
+    {icon:'bi-upload',               text:'María subió 6 archivos a Campañas / Verano 2025', time:'hace 20 min'},
+    {icon:'bi-floppy',               text:'Lista "Menú del día" exportada para reproductor', time:'hace 1 h'},
+    {icon:'bi-person-plus',          text:'Nuevo usuario: carlos.ruiz (Editor)',             time:'hace 3 h'},
+    {icon:'bi-exclamation-triangle', text:'Reproductor "Escaparate exterior" sin conexión',  time:'hace 2 h'},
+  ];
+
+  const kpiCards = kpis.map(k => `
+    <div style="${S.card}padding:18px;position:relative;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <span style="color:var(--dim);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;">${k.label}</span>
+        <i class="bi ${k.icon}" style="${k.iconStyle}"></i>
+      </div>
+      <div style="font-family:'Bebas Neue',sans-serif;font-size:48px;line-height:.95;margin-top:12px;letter-spacing:1px;color:var(--text);">${k.value}</div>
+      <div style="color:var(--mute);font-size:12px;margin-top:5px;">${k.sub}</div>
+    </div>`).join('');
+
+  const players = PLAYERS.slice(0,5).map(p => {
+    const m = stMap[p.status];
+    const dot = `width:9px;height:9px;border-radius:50%;background:${m.c};box-shadow:0 0 9px ${m.c};flex-shrink:0;${p.status==='pending'?'animation:issPulse 1.2s infinite;':''}`;
+    const pill = `font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:${m.c}22;color:${m.c};white-space:nowrap;`;
+    return `
+      <div class="hv-soft4" style="display:flex;align-items:center;gap:14px;padding:13px 20px;border-bottom:1px solid var(--border);">
+        <span style="${dot}"></span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:14px;font-weight:500;">${esc(p.name)}</div>
+          <div style="font-size:12px;color:var(--mute);display:flex;align-items:center;gap:5px;"><i class="bi bi-collection-play" style="font-size:11px;"></i>${esc(p.playlist)}</div>
+        </div>
+        <span style="${pill}">${m.label}</span>
+        <span style="font-size:11px;color:var(--mute);width:96px;text-align:right;">${esc(p.last)}</span>
+      </div>`;
+  }).join('');
+
+  const serverRows = server.map(s => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px;">
+      <span style="color:var(--dim);">${s.label}</span>
+      <strong style="font-weight:600;white-space:nowrap;">${s.value}</strong>
+    </div>`).join('');
+
+  const activityRows = activity.map(a => `
+    <div style="display:flex;gap:11px;padding:9px 0;border-bottom:1px solid var(--border);">
+      <span style="width:30px;height:30px;flex-shrink:0;border-radius:8px;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:13px;"><i class="bi ${a.icon}"></i></span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12.5px;line-height:1.4;">${esc(a.text)}</div>
+        <div style="font-size:11px;color:var(--mute);margin-top:2px;">${a.time}</div>
+      </div>
+    </div>`).join('');
+
+  return `
+  <div style="max-width:1240px;margin:0 auto;">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px;gap:16px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:23px;font-weight:700;">Panel de control</h1>
+        <p style="margin:5px 0 0;color:var(--dim);font-size:13.5px;">Resumen en tiempo real de tu red de señalización digital</p>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="hv-border-accent" data-action="nav" data-screen="playlists" style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:9px;${S.ghostBtn}font-size:13px;"><i class="bi bi-collection-play"></i>Nueva lista</button>
+        <button data-action="nav" data-screen="media" style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:9px;font-size:13px;${S.primaryBtn}"><i class="bi bi-upload"></i>Subir contenido</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px;">${kpiCards}</div>
+
+    <div style="display:grid;grid-template-columns:1.65fr 1fr;gap:16px;align-items:start;">
+      <div style="${S.card}overflow:hidden;">
+        <div style="padding:15px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+          <h2 style="margin:0;font-size:15px;display:flex;align-items:center;gap:8px;"><i class="bi bi-tv" style="color:var(--accent);"></i>Estado de los reproductores</h2>
+          <button data-action="nav" data-screen="players" class="hv-border-accent" style="font-size:11px;color:var(--dim);background:var(--bg2);border:1px solid var(--border);padding:4px 11px;border-radius:20px;cursor:pointer;font-family:inherit;">${PLAYERS.length} dispositivos →</button>
+        </div>
+        <div>${players}</div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div style="${S.card}padding:18px 20px;">
+          <h2 style="margin:0 0 14px;font-size:15px;display:flex;align-items:center;gap:8px;"><i class="bi bi-hdd-stack" style="color:var(--accent2);"></i>Uso del sistema</h2>
+          ${serverRows}
+          <div style="margin-top:14px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute);margin-bottom:6px;"><span>Almacenamiento</span><span>34,2 / 50 GB</span></div>
+            <div style="height:8px;border-radius:6px;background:var(--bg2);overflow:hidden;"><div style="width:68%;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--accent),var(--accent2));"></div></div>
+          </div>
+        </div>
+
+        <div style="${S.card}padding:18px 20px;">
+          <h2 style="margin:0 0 12px;font-size:15px;display:flex;align-items:center;gap:8px;"><i class="bi bi-activity" style="color:var(--accent);"></i>Actividad reciente</h2>
+          ${activityRows}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================================
+   REPRODUCTOR (players / devices)
+   ========================================================================= */
+function playersHTML(){
+  const stMap = { active:{l:'Activo',c:'#22c55e'}, pending:{l:'Pendiente',c:'#f59e0b'}, inactive:{l:'Desconectado',c:'#ef4444'} };
+  const counts = {active:0,pending:0,inactive:0}; PLAYERS.forEach(p=>counts[p.status]++);
+  const q = state.playerQuery.trim().toLowerCase();
+  const filtered = PLAYERS.filter(p => {
+    if (state.playerActivity==='active'   && p.status!=='active') return false;
+    if (state.playerActivity==='inactive' && p.status==='active') return false;
+    return !q || p.name.toLowerCase().includes(q) || p.uuid.toLowerCase().includes(q) || (MODELS[p.model]||'').toLowerCase().includes(q);
+  });
+
+  const kpis = [
+    {label:'Dispositivos activos',       value:counts.active,   c:'#22c55e',     icon:'bi-broadcast'},
+    {label:'Dispositivos pendientes',    value:counts.pending,  c:'#f59e0b',     icon:'bi-arrow-repeat'},
+    {label:'Dispositivos desconectados', value:counts.inactive, c:'#ef4444',     icon:'bi-plug'},
+    {label:'Total de reproductores',     value:PLAYERS.length,  c:'var(--accent)',icon:'bi-tv'},
+  ];
+  const kpiCards = kpis.map(k => `
+    <div style="${S.card}padding:15px 18px;display:flex;align-items:center;gap:14px;">
+      <span style="width:42px;height:42px;border-radius:11px;flex-shrink:0;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:${k.c};font-size:19px;"><i class="bi ${k.icon}"></i></span>
+      <div>
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:34px;line-height:.9;letter-spacing:1px;">${k.value}</div>
+        <div style="color:var(--dim);font-size:11.5px;margin-top:2px;">${k.label}</div>
+      </div>
+    </div>`).join('');
+
+  const rows = filtered.map(p => {
+    const m = stMap[p.status];
+    const pill = `font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:20px;background:${m.c}22;color:${m.c};white-space:nowrap;display:inline-flex;align-items:center;gap:6px;`;
+    const dot = `width:7px;height:7px;border-radius:50%;background:${m.c};${p.status==='pending'?'animation:issPulse 1.2s infinite;':''}`;
+    return `
+      <div class="hv-soft3" style="display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--border);font-size:13px;">
+        <span style="flex:1;min-width:0;display:flex;align-items:center;gap:11px;">
+          <span style="width:34px;height:34px;border-radius:9px;flex-shrink:0;background:var(--bg2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;"><i class="bi bi-tv"></i></span>
+          <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</span>
+        </span>
+        <span style="width:120px;"><span style="${pill}"><span style="${dot}"></span>${m.l}</span></span>
+        <span style="width:140px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(MODELS[p.model]||'—')}</span>
+        <span style="width:130px;color:var(--mute);font-family:ui-monospace,monospace;font-size:11.5px;">${esc(p.uuid)}</span>
+        <span style="width:160px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px;"><i class="bi bi-collection-play" style="font-size:11px;color:var(--accent2);"></i>${esc(p.playlist)}</span>
+        <span style="width:96px;color:var(--mute);font-size:11.5px;">${esc(p.last)}</span>
+        <span style="width:96px;display:flex;justify-content:flex-end;gap:11px;color:var(--mute);font-size:14px;">
+          <i class="bi bi-arrow-up-circle ic-accent" title="Enviar lista de reproducción (push)" style="cursor:pointer;"></i>
+          <i class="bi bi-collection-play ic-accent" data-action="nav" data-screen="playlists" title="Ir a la lista de reproducción" style="cursor:pointer;"></i>
+          <i class="bi bi-gear ic-text" title="Configuración del reproductor" style="cursor:pointer;"></i>
+        </span>
+      </div>`;
+  }).join('');
+
+  const emptyRow = filtered.length===0 ? `<div style="padding:40px;text-align:center;color:var(--mute);font-size:13px;">Sin reproductores para los filtros aplicados.</div>` : '';
+
+  return `
+  <div style="max-width:1240px;margin:0 auto;">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:22px;font-weight:700;">Vista general del reproductor</h1>
+        <p style="margin:5px 0 0;color:var(--dim);font-size:13.5px;">Gestiona tus dispositivos y envía listas de reproducción</p>
+      </div>
+      <button class="hv-border-accent" style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:9px;${S.ghostBtn}font-size:13px;"><i class="bi bi-arrow-clockwise"></i>Actualizar</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px;">${kpiCards}</div>
+
+    <div style="display:flex;gap:10px;align-items:center;${S.card}padding:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:200px;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 12px;">
+        <i class="bi bi-search" style="color:var(--mute);font-size:13px;"></i>
+        <input data-action="playerQuery" data-fid="playerQuery" value="${esc(state.playerQuery)}" placeholder="Buscar por nombre, UUID o modelo…" style="background:none;border:none;outline:none;color:var(--text);padding:10px 0;width:100%;font-size:13px;font-family:inherit;">
+      </div>
+      <select data-action="playerActivity" style="height:42px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;padding:0 12px;cursor:pointer;">
+        ${[['all','Toda la actividad'],['active','solo activos'],['inactive','solo inactivos']].map(([v,l])=>`<option value="${v}" ${state.playerActivity===v?'selected':''}>${l}</option>`).join('')}
+      </select>
+    </div>
+
+    <div style="${S.card}overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--bg2);border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);font-weight:700;">
+        <span style="flex:1;">Nombre del reproductor</span>
+        <span style="width:120px;">Estado</span>
+        <span style="width:140px;">Modelo</span>
+        <span style="width:130px;">UUID</span>
+        <span style="width:160px;">Lista de reproducción</span>
+        <span style="width:96px;">Último acceso</span>
+        <span style="width:96px;text-align:right;">Acciones</span>
+      </div>
+      ${rows}${emptyRow}
+    </div>
+    <div style="font-size:11.5px;color:var(--mute);margin-top:10px;">${filtered.length} ${filtered.length===1?'Reproductor':'Reproductores'}</div>
+  </div>`;
+}
+
+/* =========================================================================
+   BIBLIOTECA DE MEDIOS (mediapool)
+   ========================================================================= */
+function folderPath(){
+  let name = '';
+  for (const f of FOLDER_DATA){
+    if (f.id===state.folder){ name=f.name; break; }
+    const c = f.children.find(x=>x.id===state.folder);
+    if (c){ name = f.name+' / '+c.name; break; }
+  }
+  return '/ ' + (name || 'Raíz');
+}
+
+function mediaHTML(){
+  const frBase = "display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;color:var(--text);";
+  const frSel  = "display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;background:rgba(43,191,179,0.16);color:var(--text);box-shadow:inset 2px 0 0 var(--accent);";
+
+  const folders = FOLDER_DATA.map(f => {
+    const open = !!state.expanded[f.id];
+    const caret = f.children.length ? (open?'bi-chevron-down':'bi-chevron-right') : 'bi-dot';
+    const children = open && f.children.length ? `
+      <div style="margin-left:16px;border-left:1px solid var(--border);padding-left:6px;margin-top:2px;">
+        ${f.children.map(c => `
+          <div class="hv-soft2" data-action="folderSelect" data-id="${c.id}" style="${state.folder===c.id?frSel:frBase}">
+            <i class="bi bi-folder" style="color:var(--accent2);font-size:13px;"></i>
+            <span style="font-size:12.5px;flex:1;">${esc(c.name)}</span>
+            <span style="font-size:11px;color:var(--mute);">${c.count}</span>
+          </div>`).join('')}
+      </div>` : '';
+    return `
+      <div>
+        <div class="hv-soft2" data-action="folderSelect" data-id="${f.id}" style="${state.folder===f.id?frSel:frBase}">
+          <i data-action="folderToggle" data-id="${f.id}" class="bi ${caret}" style="font-size:10px;color:var(--mute);width:12px;text-align:center;"></i>
+          <i class="bi ${f.icon}" style="color:var(--accent);font-size:15px;"></i>
+          <span style="font-size:13px;flex:1;">${esc(f.name)}</span>
+          <span style="font-size:11px;color:var(--mute);">${f.count}</span>
+        </div>
+        ${children}
+      </div>`;
+  }).join('');
+
+  const view = state.view || CONFIG.defaultView || 'grid';
+  const isGrid = view==='grid';
+  const vbBase = "width:38px;height:34px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);cursor:pointer;font-size:14px;";
+  const vbAct  = "width:38px;height:34px;border-radius:8px;border:1px solid var(--accent);background:rgba(43,191,179,0.16);color:var(--accent);cursor:pointer;font-size:14px;";
+  const gridCard = "position:relative;aspect-ratio:1/1;border-radius:12px;overflow:hidden;border:1px solid var(--border);cursor:pointer;transition:all .18s;";
+
+  const gridView = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:14px;">
+      ${MEDIA.map(m => `
+        <div class="hv-card" style="${gridCard}background:${bg(m.hue)};">
+          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><i class="bi ${typeIcon(m.type)}" style="font-size:40px;color:rgba(255,255,255,.85);"></i></div>
+          <span style="position:absolute;top:8px;left:8px;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);color:#fff;padding:3px 7px;border-radius:6px;">${typeLabel(m.type)}</span>
+          <span style="position:absolute;top:8px;right:8px;font-size:10.5px;background:rgba(0,0,0,.45);backdrop-filter:blur(4px);color:#fff;padding:3px 7px;border-radius:6px;">${durLabel(m.durSec)}</span>
+          <div style="position:absolute;left:0;right:0;bottom:0;padding:10px;background:linear-gradient(to top,rgba(0,0,0,.82),transparent);">
+            <div style="font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+            <div style="font-size:10.5px;color:rgba(255,255,255,.7);margin-top:2px;">${sizeLabel(m.sizeMB)} · ${m.dims}</div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+
+  const listView = `
+    <div style="${S.card}overflow:hidden;border-radius:12px;">
+      <div style="display:flex;align-items:center;gap:14px;padding:11px 16px;background:var(--bg2);border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);font-weight:700;">
+        <span style="width:46px;"></span>
+        <span style="flex:1;">Nombre de archivo</span>
+        <span style="width:110px;">Propietario</span>
+        <span style="width:80px;">Tipo</span>
+        <span style="width:90px;">Tamaño</span>
+        <span style="width:110px;">Dimensiones</span>
+        <span style="width:60px;text-align:right;"></span>
+      </div>
+      ${MEDIA.map(m => `
+        <div class="hv-soft3" style="display:flex;align-items:center;gap:14px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:13px;">
+          <span style="width:40px;height:40px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:${bg(m.hue)};"><i class="bi ${typeIcon(m.type)}" style="color:rgba(255,255,255,.9);font-size:16px;"></i></span>
+          <span style="flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</span>
+          <span style="width:110px;color:var(--dim);">${esc(m.owner)}</span>
+          <span style="width:80px;color:var(--dim);">${typeLabel(m.type)}</span>
+          <span style="width:90px;color:var(--dim);">${sizeLabel(m.sizeMB)}</span>
+          <span style="width:110px;color:var(--dim);">${m.dims}</span>
+          <span style="width:60px;display:flex;justify-content:flex-end;gap:8px;color:var(--mute);"><i class="bi bi-pencil ic-accent" title="Editar" style="cursor:pointer;"></i><i class="bi bi-three-dots-vertical ic-text" style="cursor:pointer;"></i></span>
+        </div>`).join('')}
+    </div>`;
+
+  return `
+  <div style="display:flex;gap:16px;align-items:flex-start;">
+    <aside style="width:284px;flex-shrink:0;${S.card}padding:14px;position:sticky;top:84px;">
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <div style="flex:1;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 10px;">
+          <i class="bi bi-search" style="color:var(--mute);font-size:13px;"></i>
+          <input placeholder="Filtrar carpetas" style="background:none;border:none;outline:none;color:var(--text);padding:9px 0;width:100%;font-size:13px;font-family:inherit;">
+        </div>
+        <button class="hv-folderadd" title="Añadir carpeta raíz" style="width:38px;flex-shrink:0;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--accent);font-size:15px;cursor:pointer;"><i class="bi bi-folder-plus"></i></button>
+      </div>
+      <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);margin:0 4px 8px;">Estructura de carpetas</div>
+      <nav>${folders}</nav>
+    </aside>
+
+    <section style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+        <h2 style="margin:0;font-size:17px;display:flex;align-items:center;gap:9px;"><i class="bi bi-folder2-open" style="color:var(--accent);"></i><span style="color:var(--dim);">${esc(folderPath())}</span></h2>
+        <span style="font-size:12px;color:var(--mute);">${MEDIA.length} elementos</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;${S.card}border-radius:12px;padding:10px 12px;margin-bottom:14px;">
+        <button data-action="openUploader" style="display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 15px;border-radius:9px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;box-shadow:0 4px 12px rgba(43,191,179,.3);"><i class="bi bi-upload"></i>Subir contenido</button>
+        <button class="hv-subfolder" style="display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;"><i class="bi bi-folder-plus"></i>Añadir subcarpeta</button>
+        <div style="flex:1;"></div>
+        <button data-action="setView" data-view="list" title="Vista lista" style="${isGrid?vbBase:vbAct}"><i class="bi bi-list-ul"></i></button>
+        <button data-action="setView" data-view="grid" title="Vista cuadrícula" style="${isGrid?vbAct:vbBase}"><i class="bi bi-grid-3x3-gap-fill"></i></button>
+      </div>
+
+      ${isGrid ? gridView : listView}
+    </section>
+  </div>
+  ${state.uploaderOpen ? uploaderHTML() : ''}`;
+}
+
+function uploaderHTML(){
+  const upBase = "display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:none;border-bottom:2px solid transparent;background:none;color:var(--dim);font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;";
+  const upAct  = "display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border:none;border-bottom:2px solid var(--accent);background:none;color:var(--text);font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;";
+  const tabs = UPLOAD_TABS.map(t => `<button data-action="uploadTab" data-id="${t.id}" style="${state.uploadTab===t.id?upAct:upBase}"><i class="bi ${t.icon}"></i>${t.label}</button>`).join('');
+
+  let panel = '';
+  if (state.uploadTab==='drag') panel = `
+    <div class="hv-dz" style="border:2px dashed var(--border2);border-radius:14px;padding:48px 20px;text-align:center;background:var(--bg2);">
+      <i class="bi bi-cloud-arrow-up" style="font-size:46px;color:var(--accent);"></i>
+      <div style="font-size:15px;font-weight:600;margin-top:12px;">Arrastra y suelta archivos aquí</div>
+      <div style="font-size:12.5px;color:var(--mute);margin-top:5px;">o haz clic para seleccionar · PNG, JPG, MP4, MP3, PDF</div>
+      <button style="margin-top:16px;height:36px;padding:0 18px;border-radius:9px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;">Seleccionar archivos</button>
+    </div>`;
+  else if (state.uploadTab==='link') panel = `
+    <div>
+      <label style="display:block;font-size:13px;color:var(--dim);margin-bottom:8px;">Introducir URL del medio</label>
+      <input placeholder="https://ejemplo.com/media.jpg" style="width:100%;height:42px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13.5px;font-family:inherit;outline:none;">
+      <button style="margin-top:14px;height:38px;padding:0 18px;border-radius:9px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;">Iniciar carga</button>
+    </div>`;
+  else if (state.uploadTab==='cam') panel = `
+    <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:start;">
+      <div style="aspect-ratio:16/9;border-radius:12px;background:#05101e;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--mute);"><i class="bi bi-camera-video" style="font-size:40px;"></i></div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button style="height:36px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer;">Detectar cámaras</button>
+        <select style="height:36px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;padding:0 10px;"><option>Cámara integrada</option></select>
+        <button style="height:36px;border-radius:9px;border:none;background:#dc2626;color:#fff;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;"><i class="bi bi-record-circle"></i> Iniciar grabación de video</button>
+      </div>
+    </div>`;
+  else if (state.uploadTab==='screen') panel = `
+    <div style="text-align:center;padding:30px 20px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);">
+      <i class="bi bi-display" style="font-size:42px;color:var(--accent);"></i>
+      <div style="font-size:14px;font-weight:600;margin-top:10px;">Transmisión de pantalla</div>
+      <div style="font-size:12.5px;color:var(--mute);margin-top:4px;">Activa la transmisión para grabar tu pantalla.</div>
+      <button style="margin-top:14px;height:36px;padding:0 16px;border-radius:9px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer;">Activar transmisión de pantalla</button>
+    </div>`;
+  else if (state.uploadTab==='stock') panel = `
+    <div>
+      <div style="display:flex;gap:10px;margin-bottom:14px;">
+        <select style="height:38px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;padding:0 10px;"><option>Unsplash</option><option>Pexels</option><option>Pixabay</option></select>
+        <input placeholder="Introducir término de búsqueda…" style="flex:1;height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;outline:none;">
+        <button style="height:38px;padding:0 16px;border-radius:9px;border:none;background:var(--accent);color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;">Buscar</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+        ${[12,48,160,205,280,330,18,225].map(h => `<div style="aspect-ratio:1/1;border-radius:8px;background:${bg(h)};cursor:pointer;border:1px solid var(--border);"></div>`).join('')}
+      </div>
+    </div>`;
+
+  return `
+  <div data-action="overlayClose" style="position:fixed;inset:0;background:rgba(3,8,16,.74);backdrop-filter:blur(3px);z-index:80;display:flex;align-items:center;justify-content:center;padding:24px;">
+    <div data-panel style="width:680px;max-width:100%;max-height:88vh;overflow:auto;background:var(--surface);border:1px solid var(--border2);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:issPop .18s ease;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);">
+        <h3 style="margin:0;font-size:16px;display:flex;align-items:center;gap:9px;"><i class="bi bi-cloud-arrow-up" style="color:var(--accent);"></i>Subir contenido</h3>
+        <button class="hv-close" data-action="closeUploader" style="width:30px;height:30px;border-radius:8px;border:none;background:var(--bg2);color:var(--dim);font-size:16px;cursor:pointer;"><i class="bi bi-x-lg" style="font-size:13px;"></i></button>
+      </div>
+      <div style="display:flex;gap:4px;padding:12px 16px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">${tabs}</div>
+      <div style="padding:22px 20px;">${panel}</div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:var(--bg2);">
+        <button data-action="closeUploader" style="height:36px;padding:0 16px;border-radius:9px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer;">Cerrar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================================
+   LISTAS DE REPRODUCCIÓN (composer)
+   ========================================================================= */
+function playlistsHTML(){
+  const libTile = "position:relative;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;border:1px solid var(--border);cursor:pointer;aspect-ratio:1/1;transition:all .16s;";
+  const library = MEDIA.map(m => `
+    <div class="hv-tile" data-action="plAdd" data-id="${m.id}" style="${libTile}background:${bg(m.hue)};">
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;"><i class="bi ${typeIcon(m.type)}" style="font-size:26px;color:rgba(255,255,255,.85);"></i></div>
+      <span style="font-size:9.5px;padding:5px 6px;background:rgba(0,0,0,.55);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${esc(m.name)}</span>
+      <span style="position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:6px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.4);"><i class="bi bi-plus-lg"></i></span>
+    </div>`).join('');
+
+  const items = state.playlist.map((id,i) => {
+    const m = media(id);
+    return `
+      <div class="hv-rowitem" style="display:flex;gap:11px;align-items:center;padding:9px;border-radius:10px;background:var(--bg2);border:1px solid var(--border);margin-bottom:8px;">
+        <span style="width:24px;text-align:center;font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--mute);">${String(i+1).padStart(2,'0')}</span>
+        <span style="width:42px;height:42px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:${bg(m.hue)};"><i class="bi ${typeIcon(m.type)}" style="color:rgba(255,255,255,.9);font-size:18px;"></i></span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(m.name)}</div>
+          <div style="font-size:11px;color:var(--mute);">${durLabel(m.durSec||0)} · ${typeLabel(m.type)}</div>
+        </div>
+        <div style="display:flex;gap:6px;color:var(--mute);font-size:13px;">
+          <i class="bi bi-alarm ic-accent" title="Reproducción condicional" style="cursor:pointer;"></i>
+          <i class="bi bi-lightning ic-accent" title="Disparador" style="cursor:pointer;"></i>
+          <i class="bi bi-gear ic-accent" title="Ajustes" style="cursor:pointer;"></i>
+          <i class="bi bi-trash ic-red" data-action="plRemove" data-index="${i}" title="Eliminar" style="cursor:pointer;"></i>
+        </div>
+      </div>`;
+  }).join('');
+
+  const empty = state.playlist.length===0 ? `
+    <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--mute);gap:10px;padding:30px;text-align:center;"><i class="bi bi-collection" style="font-size:40px;"></i><span style="font-size:13px;">La lista está vacía. Inserta contenido desde la biblioteca.</span></div>` : '';
+
+  const totalSec = state.playlist.reduce((a,id) => a + (media(id).durSec||0), 0);
+  const totalMB  = state.playlist.reduce((a,id) => a + (media(id).sizeMB||0), 0);
+
+  return `
+  <div style="max-width:1240px;margin:0 auto;">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:22px;font-weight:700;">Compositor de listas de reproducción</h1>
+        <p style="margin:5px 0 0;color:var(--dim);font-size:13.5px;">Lista: <strong style="color:var(--text);">Menú del día</strong> <span style="${S.badge}background:rgba(43,191,179,.16);color:var(--accent);margin-left:6px;">Interna</span></p>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:18px;${S.card}border-radius:12px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap;">
+      <button style="display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--accent);background:rgba(43,191,179,0.14);color:var(--accent);font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;"><i class="bi bi-plus-circle"></i>Insertar contenido</button>
+      <div style="display:flex;gap:22px;align-items:center;flex:1;font-size:13px;color:var(--dim);flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:7px;">Duración <strong style="color:var(--text);font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1px;">${fmtDur(totalSec)}</strong></div>
+        <div>Total de medios <strong style="color:var(--text);">${state.playlist.length}</strong></div>
+        <div>Tamaño de lista <strong style="color:var(--text);">${sizeLabel(totalMB)}</strong></div>
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;"><input type="checkbox" data-action="toggleShuffle" ${state.shuffle?'checked':''} style="accent-color:var(--accent);width:15px;height:15px;">Reproducción aleatoria</label>
+      </div>
+      <button style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:9px;font-size:13px;${S.primaryBtn}"><i class="bi bi-floppy"></i>Exportar para reproductor</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div style="${S.card}border-radius:12px;display:flex;flex-direction:column;height:66vh;overflow:hidden;">
+        <div style="padding:13px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;"><i class="bi bi-images" style="color:var(--accent);"></i><strong style="font-size:14px;">Insertar medios</strong><span style="font-size:11.5px;color:var(--mute);margin-left:auto;">pulsa + para añadir</span></div>
+        <div style="flex:1;overflow:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;align-content:start;">${library}</div>
+      </div>
+
+      <div style="${S.card}border-radius:12px;display:flex;flex-direction:column;height:66vh;overflow:hidden;">
+        <div style="padding:13px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;"><i class="bi bi-collection-play" style="color:var(--accent2);"></i><strong style="font-size:14px;">Lista actual</strong><span style="font-size:11.5px;color:var(--mute);margin-left:auto;">arrastra para reordenar</span></div>
+        <div style="flex:1;overflow:auto;padding:10px;">${empty}${items}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================================
+   PLANTILLAS — overview (datatable) + composer (canvas editor)
+   ========================================================================= */
+function templatesHTML(){
+  return state.templatesView==='composer' ? templatesComposerHTML() : templatesOverviewHTML();
+}
+
+function templatesOverviewHTML(){
+  const q = state.tplQuery.trim().toLowerCase();
+  const filtered = TEMPLATES.filter(t => !q || t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q));
+  const rows = filtered.map(t => `
+    <div class="hv-soft3" style="display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--border);font-size:13px;">
+      <span style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;">
+        <span data-action="tplOpen" data-id="${t.id}" style="width:54px;height:34px;border-radius:7px;flex-shrink:0;background:${bg(t.id.length*53%360)};display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);cursor:pointer;"><i class="bi bi-easel"></i></span>
+        <span style="min-width:0;">
+          <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.name)}</div>
+          <div style="font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.desc)}</div>
+        </span>
+      </span>
+      <span style="width:90px;"><span style="${S.badge}background:rgba(167,139,250,.16);color:#a78bfa;">${t.type}</span></span>
+      <span style="width:110px;color:var(--dim);">${esc(t.owner)}</span>
+      <span style="width:110px;color:var(--mute);">${t.created}</span>
+      <span style="width:110px;color:var(--mute);">${t.mod}</span>
+      <span style="width:90px;display:flex;justify-content:flex-end;gap:11px;color:var(--mute);font-size:14px;">
+        <i class="bi bi-pencil-square ic-accent" data-action="tplOpen" data-id="${t.id}" title="Editar plantilla" style="cursor:pointer;"></i>
+        <i class="bi bi-copy ic-text" title="Duplicar" style="cursor:pointer;"></i>
+        <i class="bi bi-trash ic-red" title="Eliminar" style="cursor:pointer;"></i>
+      </span>
+    </div>`).join('');
+  const emptyRow = filtered.length===0 ? `<div style="padding:40px;text-align:center;color:var(--mute);font-size:13px;">Sin plantillas para la búsqueda.</div>` : '';
+
+  return `
+  <div style="max-width:1180px;margin:0 auto;">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:22px;font-weight:700;">Visión general de plantillas</h1>
+        <p style="margin:5px 0 0;color:var(--dim);font-size:13.5px;">Diseña plantillas de lienzo reutilizables para tus listas</p>
+      </div>
+      <button data-action="tplNew" style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:9px;font-size:13px;${S.primaryBtn}"><i class="bi bi-plus-lg"></i>Crear nueva plantilla</button>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;${S.card}padding:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:200px;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 12px;">
+        <i class="bi bi-search" style="color:var(--mute);font-size:13px;"></i>
+        <input data-action="tplQuery" data-fid="tplQuery" value="${esc(state.tplQuery)}" placeholder="Buscar plantilla…" style="background:none;border:none;outline:none;color:var(--text);padding:10px 0;width:100%;font-size:13px;font-family:inherit;">
+      </div>
+    </div>
+
+    <div style="${S.card}overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--bg2);border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);font-weight:700;">
+        <span style="flex:1;">Nombre de la plantilla</span>
+        <span style="width:90px;">Tipo</span>
+        <span style="width:110px;">Propietario</span>
+        <span style="width:110px;">Creado el</span>
+        <span style="width:110px;">Modificado el</span>
+        <span style="width:90px;text-align:right;">Funciones</span>
+      </div>
+      ${rows}${emptyRow}
+    </div>
+    <div style="font-size:11.5px;color:var(--mute);margin-top:10px;">${filtered.length} ${filtered.length===1?'Plantilla':'Plantillas'}</div>
+  </div>`;
+}
+
+function templatesComposerHTML(){
+  const tb = "width:34px;height:34px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);cursor:pointer;font-size:14px;display:inline-flex;align-items:center;justify-content:center;";
+  const grp = "display:flex;align-items:center;gap:5px;padding:0 12px;border-right:1px solid var(--border);height:44px;";
+  const sel = !!state.selectedObj;
+
+  // toolbar
+  const toolbar = `
+    <div style="display:flex;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;flex-wrap:wrap;margin-bottom:12px;">
+      <div style="${grp}">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-right:4px;">Insertar</span>
+        <button class="tb-btn" data-action="tplInsert" data-kind="image" title="Insertar imagen" style="${tb}"><i class="bi bi-image"></i></button>
+        <button class="tb-btn" data-action="tplInsert" data-kind="text" title="Insertar cuadro de texto" style="${tb}font-weight:700;">Aa</button>
+        <button class="tb-btn" data-action="tplInsert" data-kind="rect" title="Insertar rectángulo" style="${tb}"><i class="bi bi-square-fill"></i></button>
+        <button class="tb-btn" data-action="tplInsert" data-kind="circle" title="Insertar círculo" style="${tb}"><i class="bi bi-circle-fill"></i></button>
+        <button class="tb-btn" data-action="tplInsert" data-kind="triangle" title="Insertar triángulo" style="${tb}"><i class="bi bi-triangle-fill"></i></button>
+      </div>
+      <div style="${grp}">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-right:4px;">Historial</span>
+        <button class="tb-btn" title="Deshacer" style="${tb}"><i class="bi bi-arrow-counterclockwise"></i></button>
+        <button class="tb-btn" title="Rehacer" style="${tb}"><i class="bi bi-arrow-clockwise"></i></button>
+      </div>
+      <div style="${grp}${sel?'':'opacity:.4;'}">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-right:4px;">Propiedades</span>
+        <button class="tb-btn" title="Opacidad" style="${tb}"><i class="bi bi-transparency"></i></button>
+        <button class="tb-btn" title="Sombra" style="${tb}"><i class="bi bi-shadows"></i></button>
+        <button class="tb-btn" title="Alinear objeto" style="${tb}"><i class="bi bi-align-middle"></i></button>
+        <button class="tb-btn" title="Tipografía" style="${tb}"><i class="bi bi-fonts"></i></button>
+        <input type="color" value="#2bbfb3" title="Color de relleno" style="width:34px;height:34px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);cursor:pointer;padding:2px;">
+        <i class="bi bi-trash ic-red" data-action="tplDeleteObj" title="Eliminar objeto" style="cursor:${sel?'pointer':'default'};font-size:15px;margin-left:4px;${sel?'':'pointer-events:none;'}"></i>
+      </div>
+      <div style="${grp}border-right:none;">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-right:2px;">Opacidad</span>
+        <input type="range" min="0" max="100" value="${sel ? (state.canvasObjects.find(o=>o.id===state.selectedObj)?.opacity ?? 100) : 100}" data-action="tplOpacity" ${sel?'':'disabled'} style="width:90px;accent-color:var(--accent);">
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px;padding:0 12px;height:44px;">
+        <select title="Alinear a la cuadrícula" style="height:32px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);font-size:12px;font-family:inherit;padding:0 8px;">
+          <option>Sin cuadrícula</option><option>5 px</option><option>10 px</option><option>20 px</option><option>50 px</option>
+        </select>
+        <span style="font-size:12px;color:var(--mute);white-space:nowrap;">${state.canvasW}×${state.canvasH}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <i class="bi bi-zoom-in" style="color:var(--mute);font-size:13px;"></i>
+          <input type="range" min="30" max="150" value="${state.canvasZoom}" data-action="tplZoom" style="width:90px;accent-color:var(--accent);">
+          <span style="font-size:11.5px;color:var(--dim);width:34px;">${state.canvasZoom}%</span>
+        </div>
+        <select title="Exportación / Calidad" style="height:32px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);font-size:12px;font-family:inherit;padding:0 8px;">
+          <option>PNG</option><option>JPG</option><option>WEBP</option><option>BMP 6CD</option>
+        </select>
+        <button data-action="tplSave" style="height:34px;padding:0 13px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-size:12.5px;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">${state.tplSaved?'<i class="bi bi-check-lg"></i>Guardado':'<i class="bi bi-floppy"></i>Guardar'}</button>
+        <button data-action="tplCloseComposer" title="Cerrar editor" style="${tb}width:auto;padding:0 12px;"><i class="bi bi-box-arrow-in-right"></i></button>
+      </div>
+    </div>`;
+
+  // canvas stage
+  const baseW = 820;
+  const boardW = baseW * state.canvasZoom/100;
+  const boardH = boardW * state.canvasH/state.canvasW;
+  const objHTML = state.canvasObjects.map(o => {
+    const isSel = o.id===state.selectedObj;
+    const ring = isSel ? 'outline:2px solid var(--accent);outline-offset:2px;' : '';
+    const common = `position:absolute;left:${o.x}%;top:${o.y}%;width:${o.w}%;height:${o.h}%;opacity:${(o.opacity??100)/100};cursor:pointer;${ring}`;
+    if (o.kind==='text')
+      return `<div data-action="tplSelect" data-id="${o.id}" style="${common}display:flex;align-items:center;justify-content:center;color:#0a1525;font-weight:800;font-family:'Bebas Neue',sans-serif;font-size:${o.fs||34}px;letter-spacing:1px;text-align:center;">${esc(o.text||'Texto')}</div>`;
+    if (o.kind==='circle')
+      return `<div data-action="tplSelect" data-id="${o.id}" style="${common}border-radius:50%;background:${bg(o.hue)};"></div>`;
+    if (o.kind==='triangle')
+      return `<div data-action="tplSelect" data-id="${o.id}" style="${common}background:${bg(o.hue)};clip-path:polygon(50% 0,100% 100%,0 100%);"></div>`;
+    if (o.kind==='image')
+      return `<div data-action="tplSelect" data-id="${o.id}" style="${common}background:${bg(o.hue)};display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font-size:26px;border-radius:4px;"><i class="bi bi-image"></i></div>`;
+    return `<div data-action="tplSelect" data-id="${o.id}" style="${common}background:${bg(o.hue)};border-radius:4px;"></div>`;
+  }).join('');
+
+  const stage = `
+    <div data-action="tplBoardBg" style="${S.card}border-radius:12px;height:64vh;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:34px;background-image:radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px);background-size:18px 18px;">
+      <div data-board style="position:relative;width:${boardW}px;height:${boardH}px;flex-shrink:0;background:#f3f6fb;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.55);overflow:hidden;">
+        ${objHTML || `<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;gap:8px;"><i class="bi bi-easel" style="font-size:38px;"></i><span style="font-size:13px;">Lienzo vacío — usa «Insertar» para añadir elementos</span></div>`}
+      </div>
+    </div>`;
+
+  return `
+  <div style="max-width:1240px;margin:0 auto;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <button data-action="tplCloseComposer" class="hv-border-accent" style="width:36px;height:36px;border-radius:9px;${S.ghostBtn}font-size:15px;flex-shrink:0;"><i class="bi bi-arrow-left"></i></button>
+        <div style="min-width:0;">
+          <h1 style="margin:0;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Editor de plantillas</h1>
+          <p style="margin:3px 0 0;color:var(--dim);font-size:12.5px;">${esc(state.tplName||'Nueva plantilla')} · Canvas ${state.canvasW}×${state.canvasH}</p>
+        </div>
+      </div>
+    </div>
+    ${toolbar}
+    ${stage}
+  </div>`;
+}
+
+/* =========================================================================
+   USUARIOS (admin — reached from the user menu)
+   ========================================================================= */
+function usersHTML(){
+  const roleStyleMap = {
+    'Admin':'background:rgba(43,191,179,.16);color:var(--accent);',
+    'Editor':'background:rgba(0,201,177,.16);color:var(--accent2);',
+    'Diseñador':'background:rgba(167,139,250,.16);color:#a78bfa;',
+    'Visor':'background:rgba(155,176,201,.14);color:var(--dim);',
+  };
+  const ustStyleMap = {
+    'Activo':'background:rgba(34,197,94,.15);color:#22c55e;',
+    'Inactivo':'background:rgba(155,176,201,.14);color:var(--dim);',
+    'Pendiente':'background:rgba(245,158,11,.15);color:#f59e0b;',
+  };
+  const q = state.userQuery.trim().toLowerCase();
+  const filtered = state.users
+    .filter(u => state.roleFilter==='all' || u.role===state.roleFilter)
+    .filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+
+  const rows = filtered.map(u => `
+    <div class="hv-soft3" style="display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--border);font-size:13px;">
+      <span style="flex:1;display:flex;align-items:center;gap:11px;min-width:0;">
+        <span style="width:32px;height:32px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#fff;">${esc(initials(u.name))}</span>
+        <span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;">${esc(u.name)}</span>
+      </span>
+      <span style="width:200px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(u.email)}</span>
+      <span style="width:120px;"><span style="${S.badge}${roleStyleMap[u.role]||''}">${esc(u.role)}</span></span>
+      <span style="width:110px;"><span style="${S.badge}${ustStyleMap[u.status]||''}">${esc(u.status)}</span></span>
+      <span style="width:110px;color:var(--mute);">${esc(u.created)}</span>
+      <span style="width:74px;display:flex;justify-content:flex-end;gap:10px;color:var(--mute);font-size:14px;">
+        <i class="bi bi-pencil-square ic-accent" data-action="userEdit" data-id="${u.id}" title="Editar" style="cursor:pointer;"></i>
+        <i class="bi bi-trash ic-red" data-action="userDel" data-id="${u.id}" title="Eliminar" style="cursor:pointer;"></i>
+      </span>
+    </div>`).join('');
+
+  const emptyRow = filtered.length===0 ? `<div style="padding:40px;text-align:center;color:var(--mute);font-size:13px;">Sin resultados para los filtros aplicados.</div>` : '';
+
+  return `
+  <div style="max-width:1120px;margin:0 auto;">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h1 style="margin:0;font-size:22px;font-weight:700;">Gestión de usuarios</h1>
+        <p style="margin:5px 0 0;color:var(--dim);font-size:13.5px;">Administra cuentas, roles y permisos de acceso</p>
+      </div>
+      <button data-action="newUser" style="display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px;border-radius:9px;font-size:13px;${S.primaryBtn}"><i class="bi bi-person-plus"></i>Crear nuevo usuario</button>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;${S.card}padding:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:200px;display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:0 12px;">
+        <i class="bi bi-search" style="color:var(--mute);font-size:13px;"></i>
+        <input data-action="userQuery" data-fid="userQuery" value="${esc(state.userQuery)}" placeholder="Buscar por nombre o correo…" style="background:none;border:none;outline:none;color:var(--text);padding:10px 0;width:100%;font-size:13px;font-family:inherit;">
+      </div>
+      <select data-action="roleFilter" style="height:42px;border-radius:9px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;padding:0 12px;cursor:pointer;">
+        ${['all','Admin','Editor','Diseñador','Visor'].map(r => `<option value="${r}" ${state.roleFilter===r?'selected':''}>${r==='all'?'Todos los roles':r}</option>`).join('')}
+      </select>
+      <button class="ic-text" style="height:42px;padding:0 14px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--dim);font-size:13px;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:7px;"><i class="bi bi-download"></i>CSV</button>
+    </div>
+
+    <div style="${S.card}overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--bg2);border-bottom:1px solid var(--border);font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim);font-weight:700;">
+        <span style="flex:1;">Usuario</span>
+        <span style="width:200px;">Correo</span>
+        <span style="width:120px;">Rol</span>
+        <span style="width:110px;">Estado</span>
+        <span style="width:110px;">Fecha de registro</span>
+        <span style="width:74px;text-align:right;">Acciones</span>
+      </div>
+      ${rows}${emptyRow}
+    </div>
+    <div style="font-size:11.5px;color:var(--mute);margin-top:10px;">${filtered.length} ${filtered.length===1?'Usuario':'Usuarios'}</div>
+  </div>
+  ${state.userDialogOpen ? userDialogHTML() : ''}`;
+}
+
+function userDialogHTML(){
+  const sel = (cur, opts) => opts.map(o => `<option ${cur===o?'selected':''}>${o}</option>`).join('');
+  return `
+  <div data-action="overlayClose" style="position:fixed;inset:0;background:rgba(3,8,16,.74);backdrop-filter:blur(3px);z-index:80;display:flex;align-items:center;justify-content:center;padding:24px;">
+    <div data-panel style="width:460px;max-width:100%;background:var(--surface);border:1px solid var(--border2);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:issPop .18s ease;overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);">
+        <h3 style="margin:0;font-size:16px;display:flex;align-items:center;gap:9px;"><i class="bi bi-person-gear" style="color:var(--accent);"></i>${state.editId?'Editar usuario':'Crear nuevo usuario'}</h3>
+        <button data-action="closeUserDialog" style="width:30px;height:30px;border-radius:8px;border:none;background:var(--bg2);color:var(--dim);font-size:13px;cursor:pointer;"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+        <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--dim);">Nombre de usuario<input data-action="editName" data-fid="editName" value="${esc(state.editName)}" style="height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13.5px;font-family:inherit;outline:none;"></label>
+        <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--dim);">Correo electrónico<input data-action="editEmail" data-fid="editEmail" value="${esc(state.editEmail)}" style="height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13.5px;font-family:inherit;outline:none;"></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--dim);">Rol<select data-action="editRole" style="height:40px;padding:0 10px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;">${sel(state.editRole,['Admin','Editor','Diseñador','Visor'])}</select></label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--dim);">Estado<select data-action="editStatus" style="height:40px;padding:0 10px;border-radius:9px;border:1px solid var(--border2);background:var(--bg2);color:var(--text);font-size:13px;font-family:inherit;">${sel(state.editStatus,['Activo','Inactivo','Pendiente'])}</select></label>
+        </div>
+      </div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:var(--bg2);">
+        <button data-action="closeUserDialog" style="height:38px;padding:0 16px;border-radius:9px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer;">Cancelar</button>
+        <button data-action="saveUser" style="height:38px;padding:0 18px;border-radius:9px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;font-size:13px;font-family:inherit;cursor:pointer;">Guardar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* =========================================================================
+   FOOTER + render loop
+   ========================================================================= */
+function footerHTML(){
+  return `
+  <footer style="display:flex;align-items:center;gap:16px;padding:9px 24px;background:var(--bg2);border-top:1px solid var(--border);font-size:11px;color:var(--mute);">
+    <a href="#" class="hv-link" style="color:var(--dim);text-decoration:none;">Aviso legal</a>
+    <span style="margin-left:auto;">${esc(CONFIG.brandName)} · 12,4 ms · 3,1 MB · 4,8 MB pico</span>
+  </footer>`;
+}
+
+function screenHTML(){
+  switch (state.screen){
+    case 'players':   return playersHTML();
+    case 'media':     return mediaHTML();
+    case 'playlists': return playlistsHTML();
+    case 'templates': return templatesHTML();
+    case 'users':     return usersHTML();
+    default:          return homeHTML();
+  }
+}
+
+const app = document.getElementById('app');
+
+function snapshotFocus(){
+  const el = document.activeElement;
+  if (el && el.dataset && el.dataset.fid){
+    return { fid:el.dataset.fid, start:el.selectionStart, end:el.selectionEnd };
+  }
+  return null;
+}
+function restoreFocus(snap){
+  if (!snap) return;
+  const el = app.querySelector(`[data-fid="${snap.fid}"]`);
+  if (el){ el.focus(); try { if (snap.start!=null) el.setSelectionRange(snap.start, snap.end); } catch(e){} }
+}
+
+/* Build view strings, parse to nodes (no innerHTML), swap in. All interpolated
+   user/dynamic values are escaped via esc(), so nothing untrusted is parsed. */
+function render(){
+  const snap = snapshotFocus();
+  const markup = headerHTML() + `<main style="flex:1;padding:24px;position:relative;">${screenHTML()}</main>` + footerHTML();
+  const frag = document.createRange().createContextualFragment(markup);
+  app.replaceChildren(frag);
+  restoreFocus(snap);
+}
+
+function setState(patch){
+  if (typeof patch==='function') patch = patch(state);
+  Object.assign(state, patch);
+  render();
+}
+
+/* canvas composer object factory */
+function makeObj(kind){
+  const id = 'o'+state.nextObjId;
+  const n = state.canvasObjects.length;
+  const base = { id, kind, x:12+(n*6)%55, y:12+(n*9)%55, opacity:100, hue:[205,160,280,330,48,18][n%6] };
+  if (kind==='text')     return { ...base, w:46, h:16, text:'Texto', fs:34 };
+  if (kind==='circle')   return { ...base, w:22, h:22*state.canvasW/state.canvasH };
+  if (kind==='triangle') return { ...base, w:26, h:24 };
+  if (kind==='image')    return { ...base, w:32, h:28 };
+  return { ...base, w:30, h:22 }; // rect
+}
+function seedCanvas(name){
+  return [
+    { id:'o1', kind:'rect',  x:6,  y:8,  w:88, h:20, opacity:100, hue:210 },
+    { id:'o2', kind:'text',  x:10, y:12, w:80, h:12, opacity:100, hue:205, text:(name||'PLANTILLA').toUpperCase(), fs:40 },
+    { id:'o3', kind:'image', x:60, y:40, w:30, h:40, opacity:100, hue:160 },
+    { id:'o4', kind:'circle',x:12, y:50, w:18, h:18*state.canvasW/state.canvasH, opacity:100, hue:330 },
+  ];
+}
+
+/* =========================================================================
+   Events (delegated)
+   ========================================================================= */
+function actionEl(e){ return e.target.closest('[data-action]'); }
+
+app.addEventListener('click', e => {
+  const el = actionEl(e);
+  if (!el) return;
+  const a = el.dataset.action;
+  switch (a){
+    case 'nav':           setState({ screen:el.dataset.screen, langOpen:false, userMenuOpen:false, templatesView:'overview', selectedObj:null }); break;
+    case 'gotoUsers':     setState({ screen:'users', langOpen:false, userMenuOpen:false }); break;
+    case 'toggleLang':    setState(s => ({ langOpen:!s.langOpen, userMenuOpen:false })); break;
+    case 'toggleUser':    setState(s => ({ userMenuOpen:!s.userMenuOpen, langOpen:false })); break;
+    case 'pickLang':      setState({ lang:el.dataset.code, langOpen:false }); break;
+    case 'closeMenus':    setState({ langOpen:false, userMenuOpen:false }); break;
+
+    case 'folderSelect':  setState({ folder:el.dataset.id }); break;
+    case 'folderToggle':  e.stopPropagation(); { const id=el.dataset.id; setState(s => ({ expanded:{...s.expanded, [id]:!s.expanded[id]} })); } break;
+    case 'setView':       setState({ view:el.dataset.view }); break;
+    case 'openUploader':  setState({ uploaderOpen:true }); break;
+    case 'closeUploader': setState({ uploaderOpen:false }); break;
+    case 'uploadTab':     setState({ uploadTab:el.dataset.id }); break;
+
+    case 'plAdd':         setState(s => ({ playlist:[...s.playlist, el.dataset.id] })); break;
+    case 'plRemove':      { const idx=+el.dataset.index; setState(s => ({ playlist:s.playlist.filter((_,i)=>i!==idx) })); } break;
+
+    /* plantillas */
+    case 'tplNew':        setState({ templatesView:'composer', tplName:'Nueva plantilla', canvasObjects:[], selectedObj:null, canvasZoom:100, nextObjId:1 }); break;
+    case 'tplOpen':       { const t=TEMPLATES.find(x=>x.id===el.dataset.id); setState({ templatesView:'composer', tplName:t?t.name:'Plantilla', canvasObjects:seedCanvas(t&&t.name), selectedObj:null, canvasZoom:100, nextObjId:5 }); } break;
+    case 'tplCloseComposer': setState({ templatesView:'overview', selectedObj:null }); break;
+    case 'tplInsert':     { const o=makeObj(el.dataset.kind); setState(s => ({ canvasObjects:[...s.canvasObjects,o], selectedObj:o.id, nextObjId:s.nextObjId+1 })); } break;
+    case 'tplSelect':     setState({ selectedObj:el.dataset.id }); break;
+    case 'tplBoardBg':    if (!e.target.closest('[data-id]')) setState({ selectedObj:null }); break;
+    case 'tplDeleteObj':  if (state.selectedObj) setState(s => ({ canvasObjects:s.canvasObjects.filter(o=>o.id!==s.selectedObj), selectedObj:null })); break;
+    case 'tplSave':       setState({ tplSaved:true }); setTimeout(()=>setState({ tplSaved:false }), 1600); break;
+
+    case 'newUser':       setState({ userDialogOpen:true, editId:null, editName:'', editEmail:'', editRole:'Editor', editStatus:'Activo' }); break;
+    case 'userEdit':      { const u=state.users.find(x=>x.id===+el.dataset.id); if(u) setState({ userDialogOpen:true, editId:u.id, editName:u.name, editEmail:u.email, editRole:u.role, editStatus:u.status }); } break;
+    case 'userDel':       { const id=+el.dataset.id; setState(s => ({ users:s.users.filter(x=>x.id!==id) })); } break;
+    case 'closeUserDialog': setState({ userDialogOpen:false }); break;
+    case 'saveUser':      saveUser(); break;
+
+    case 'overlayClose':  if (!e.target.closest('[data-panel]')) setState({ uploaderOpen:false, userDialogOpen:false }); break;
+  }
+});
+
+app.addEventListener('input', e => {
+  const el = actionEl(e);
+  if (!el) return;
+  switch (el.dataset.action){
+    case 'userQuery':   setState({ userQuery:el.value }); break;
+    case 'playerQuery': setState({ playerQuery:el.value }); break;
+    case 'tplQuery':    setState({ tplQuery:el.value }); break;
+    case 'editName':    setState({ editName:el.value }); break;
+    case 'editEmail':   setState({ editEmail:el.value }); break;
+    case 'tplZoom':     setState({ canvasZoom:+el.value }); break;
+    case 'tplOpacity':  { const v=+el.value; setState(s => ({ canvasObjects:s.canvasObjects.map(o=>o.id===s.selectedObj?{...o,opacity:v}:o) })); } break;
+  }
+});
+
+app.addEventListener('change', e => {
+  const el = actionEl(e);
+  if (!el) return;
+  switch (el.dataset.action){
+    case 'roleFilter':     setState({ roleFilter:el.value }); break;
+    case 'playerActivity': setState({ playerActivity:el.value }); break;
+    case 'editRole':       setState({ editRole:el.value }); break;
+    case 'editStatus':     setState({ editStatus:el.value }); break;
+    case 'toggleShuffle':  setState(s => ({ shuffle:!s.shuffle })); break;
+  }
+});
+
+/* Close the header menus when clicking anywhere outside them. */
+document.addEventListener('click', e => {
+  if ((state.langOpen || state.userMenuOpen) && !e.target.closest('[data-keepmenu]')){
+    setState({ langOpen:false, userMenuOpen:false });
+  }
+});
+
+function saveUser(){
+  const name  = state.editName.trim();
+  const email = state.editEmail.trim();
+  if (!name){ const el = app.querySelector('[data-fid="editName"]'); if (el) el.focus(); return; }
+  if (state.editId){
+    setState(s => ({
+      users: s.users.map(u => u.id===s.editId ? {...u, name, email, role:s.editRole, status:s.editStatus} : u),
+      userDialogOpen:false,
+    }));
+  } else {
+    const created = new Date().toLocaleDateString('es-ES', {day:'2-digit', month:'short', year:'numeric'});
+    setState(s => ({
+      users: [...s.users, { id:s.nextUserId, name, email, role:s.editRole, status:s.editStatus, created }],
+      nextUserId: s.nextUserId + 1,
+      userDialogOpen:false,
+    }));
+  }
+}
+
+/* ---- init: apply brand tokens, favicon, first paint ---- */
+app.style.setProperty('--accent',  CONFIG.accentColor);
+app.style.setProperty('--accent2', CONFIG.accentColor2);
+(function setFavicon(){
+  const link = document.createElement('link');
+  link.rel = 'icon';
+  link.href = 'data:image/svg+xml,' + encodeURIComponent(dotGridSVG(64, CONFIG.accentColor));
+  document.head.appendChild(link);
+})();
+render();
+</script>
+</body>
+</html>
